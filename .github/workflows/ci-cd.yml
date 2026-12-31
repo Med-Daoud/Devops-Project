@@ -125,39 +125,87 @@ jobs:
           cache-from: type=gha
 
   deploy-k8s:
-    name: Deploy to Kubernetes
+    name: Deploy to Kubernetes (Kind)
     runs-on: ubuntu-latest
     needs: docker-build-scan-publish
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.K8S_DEPLOY_ENABLED == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure kubeconfig from GitHub Secret
-        env:
-          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_B64 }}
-        run: |
-          if [ -z "${KUBECONFIG_B64}" ]; then
-            echo "KUBECONFIG_B64 secret is not configured. Skipping remote deployment."
-            exit 0
-          fi
-          mkdir -p "$HOME/.kube"
-          echo "${KUBECONFIG_B64}" | base64 -d > "$HOME/.kube/config"
-          chmod 600 "$HOME/.kube/config"
-
-      - name: Apply Kubernetes manifests
+      - name: Set image reference
+        id: img
         env:
           IMAGE_REPO: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
         run: |
-          if [ ! -f "$HOME/.kube/config" ]; then
-            echo "No kubeconfig available; deployment skipped."
-            exit 0
-          fi
           LOWER_REPO="$(echo "${IMAGE_REPO}" | tr '[:upper:]' '[:lower:]')"
+          echo "ref=${LOWER_REPO}:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Create Kind cluster
+        uses: helm/kind-action@v1.13.0
+        with:
+          cluster_name: devops-project
+          wait: 120s
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull published GHCR image and load into Kind
+        env:
+          IMAGE_REF: ${{ steps.img.outputs.ref }}
+        run: |
+          docker pull "${IMAGE_REF}"
+          kind load docker-image "${IMAGE_REF}" --name devops-project
+
+      - name: Apply Kubernetes manifests
+        env:
+          IMAGE_REF: ${{ steps.img.outputs.ref }}
+        run: |
           kubectl apply -f k8s/namespace.yaml
           kubectl apply -f k8s/configmap.yaml
           kubectl apply -f k8s/service.yaml
           kubectl apply -f k8s/deployment.yaml
           kubectl apply -f k8s/ingress.yaml
-          kubectl -n task-api set image deployment/task-api task-api="${LOWER_REPO}:sha-${GITHUB_SHA::7}"
-          kubectl -n task-api rollout status deployment/task-api --timeout=120s
+          kubectl -n task-api set image deployment/task-api task-api="${IMAGE_REF}"
+          kubectl -n task-api rollout status deployment/task-api --timeout=180s
+
+      - name: Verify pods, service, ingress & live API endpoints
+        run: |
+          kubectl -n task-api get pods,svc,ingress -o wide
+          kubectl -n task-api port-forward svc/task-api 8080:80 >/tmp/pf.log 2>&1 &
+          PF_PID=$!
+          trap "kill ${PF_PID} 2>/dev/null || true" EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          echo "--- GET /health ---"
+          curl -fsS http://127.0.0.1:8080/health
+          echo ""
+          echo "--- POST /tasks ---"
+          curl -fsS -X POST http://127.0.0.1:8080/tasks \
+            -H "Content-Type: application/json" \
+            -d '{"title":"Kind CI smoke test","description":"Verified on Kubernetes"}'
+          echo ""
+          echo "--- GET /tasks ---"
+          curl -fsS http://127.0.0.1:8080/tasks
+          echo ""
+          echo "--- GET /metrics (first 10 lines) ---"
+          curl -fsS http://127.0.0.1:8080/metrics | head -n 10
+
+      - name: Show pod diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n task-api get pods -o wide || true
+          kubectl -n task-api describe pods || true
+          kubectl -n task-api logs -l app.kubernetes.io/name=task-api --tail=50 || true
+
+      - name: Show sample pod logs
+        if: success()
+        run: kubectl -n task-api logs -l app.kubernetes.io/name=task-api --tail=15
