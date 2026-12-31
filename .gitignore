@@ -1,0 +1,26 @@
+# Maven / Java
+target/
+*.class
+*.jar
+*.war
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+k8s/secret.local.yaml
+
+# Generated scan reports
+security/reports/
+zap-report.*
+trivy-report.*
+
+# OS
+.DS_Store
+Thumbs.db
