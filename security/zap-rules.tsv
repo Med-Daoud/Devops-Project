@@ -1,0 +1,7 @@
+# OWASP ZAP baseline rule configuration (rule_id\taction\treason)
+# Actions: IGNORE, INFO, WARN, FAIL
+# REST API returns JSON rather than HTML, so anti-CSRF tokens and X-Frame-Options/CSP are WARN/INFO where applicable.
+10020	WARN	X-Frame-Options header review (API returns JSON)
+10038	WARN	Content-Security-Policy header review (API returns JSON)
+10054	INFO	Cookie without SameSite (stateless REST API uses no cookies)
+10096	WARN	Timestamp disclosure review

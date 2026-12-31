@@ -1,0 +1,10 @@
+<FindBugsFilter>
+    <!-- Exclude generated or test classes from SAST checks -->
+    <Match>
+        <Class name="~.*Test"/>
+    </Match>
+    <!-- Task and Request records contain only immutable String/Long/Instant fields -->
+    <Match>
+        <Class name="com.devops.taskapi.Task"/>
+    </Match>
+</FindBugsFilter>
