@@ -80,7 +80,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Scan image with Trivy (generate JSON report)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: task-api:ci-${{ github.sha }}
           format: json
@@ -90,7 +90,7 @@ jobs:
           exit-code: "0"
 
       - name: Fail pipeline on fixable CRITICAL vulnerabilities
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: task-api:ci-${{ github.sha }}
           format: table
