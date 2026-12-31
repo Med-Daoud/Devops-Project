@@ -1,0 +1,32 @@
+name: Project Task
+description: Organize DevOps project work into tracked issues with acceptance criteria
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Explain what needs to be implemented and why.
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - P0 - Critical
+        - P1 - High
+        - P2 - Medium
+        - P3 - Low
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      placeholder: |
+        - [ ] Implementation complete on dedicated branch
+        - [ ] Automated checks pass
+        - [ ] PR opened against `develop` with testing evidence
+    validations:
+      required: true
